@@ -35,10 +35,18 @@
   .msg.err { background: #3a1a1a; color: #f44336; border: 1px solid #5a2a2a; }
   .msg.ok { background: #1a3a1a; color: #4caf50; border: 1px solid #2a5a2a; }
   .msg.info { background: #1a2a3a; color: #64b5f6; border: 1px solid #2a3a5a; }
-  .result-box { background: #111; border-radius: 10px; padding: 14px; margin-top: 12px; display: none; text-align: center; }
-  .result-box a { display: inline-block; background: #7F77DD; color: #fff; padding: 12px 28px; border-radius: 8px; font-size: 14px; font-weight: 600; text-decoration: none; margin-top: 10px; }
-  .result-box a:hover { opacity: 0.85; }
-  .result-meta { font-size: 12px; color: #666; }
+  .result-box { background: #111; border-radius: 10px; padding: 16px; margin-top: 12px; display: none; }
+  .result-box h3 { font-size: 13px; color: #888; margin-bottom: 10px; font-weight: 400; }
+  .link-copy { display: flex; gap: 8px; margin-bottom: 10px; }
+  .link-copy input { flex: 1; background: #1a1a1a; border: 1px solid #333; border-radius: 8px; padding: 8px 12px; color: #aaa; font-size: 12px; font-family: monospace; }
+  .copy-btn { background: #333; border: 1px solid #444; color: #fff; border-radius: 8px; padding: 0 14px; cursor: pointer; font-size: 13px; white-space: nowrap; }
+  .copy-btn:hover { background: #3a3a3a; }
+  .copy-btn.copied { background: #1a3a1a; border-color: #2a5a2a; color: #4caf50; }
+  .dl-direct { display: block; background: #7F77DD; color: #fff; text-align: center; padding: 11px; border-radius: 8px; font-size: 14px; font-weight: 600; text-decoration: none; margin-bottom: 8px; }
+  .dl-direct:hover { opacity: 0.88; }
+  .dl-idm { display: block; background: #222; border: 1px solid #333; color: #aaa; text-align: center; padding: 10px; border-radius: 8px; font-size: 13px; text-decoration: none; }
+  .dl-idm:hover { background: #2a2a2a; color: #fff; }
+  .tip { font-size: 12px; color: #555; margin-top: 8px; line-height: 1.5; }
   .platforms { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .plat { background: #222; border: 1px solid #333; border-radius: 6px; padding: 3px 10px; font-size: 11px; color: #888; }
 </style>
@@ -49,9 +57,9 @@
   <p class="sub">حمّل الفيديوهات بدون إعلانات</p>
 
   <div class="card">
-    <label>رابط الـ API الخاص بك</label>
+    <label>رابط الـ API</label>
     <div class="row">
-      <input type="url" id="apiUrl" value="https://cobalt-api-production-7799.up.railway.app" placeholder="https://your-api.up.railway.app" />
+      <input type="url" id="apiUrl" value="https://cobalt-api-production-7799.up.railway.app" />
       <button class="test-btn" onclick="testApi()">اختبار</button>
       <span class="status idle" id="apiStatus">—</span>
     </div>
@@ -88,8 +96,20 @@
     <div class="msg info" id="msgInfo"></div>
 
     <div class="result-box" id="resultBox">
-      <div class="result-meta" id="resultMeta"></div>
-      <a id="resultLink" href="#" target="_blank">⬇ اضغط هنا لتحميل الملف</a>
+      <h3>✅ رابط التحميل جاهز — اختر طريقة التحميل:</h3>
+      
+      <a id="dlDirect" href="#" target="_blank" class="dl-direct">⬇ تحميل مباشر من المتصفح</a>
+      
+      <div class="link-copy">
+        <input type="text" id="dlLinkText" readonly />
+        <button class="copy-btn" id="copyBtn" onclick="copyLink()">نسخ الرابط</button>
+      </div>
+
+      <a id="dlIDM" href="#" class="dl-idm">⬇ تحميل بـ IDM (انقر بزر الأيمن ← Save as)</a>
+
+      <p class="tip">
+        💡 إذا لم يعمل التحميل المباشر، انسخ الرابط وافتحه في <strong>VLC</strong> أو استخدم <strong>IDM</strong>
+      </p>
     </div>
   </div>
 </div>
@@ -120,6 +140,16 @@ function show(type, text) {
   hideAll();
   const el = document.getElementById('msg' + type[0].toUpperCase() + type.slice(1));
   if (el) { el.textContent = text; el.style.display = 'block'; }
+}
+
+function copyLink() {
+  const input = document.getElementById('dlLinkText');
+  input.select();
+  document.execCommand('copy');
+  const btn = document.getElementById('copyBtn');
+  btn.textContent = '✓ تم النسخ';
+  btn.classList.add('copied');
+  setTimeout(() => { btn.textContent = 'نسخ الرابط'; btn.classList.remove('copied'); }, 2000);
 }
 
 async function testApi() {
@@ -153,7 +183,7 @@ async function doDownload() {
   const btn = document.getElementById('dlBtn');
   btn.disabled = true;
   btn.textContent = '⏳ جارٍ المعالجة...';
-  show('info', 'جارٍ إرسال الطلب إلى الخادم...');
+  show('info', 'جارٍ إرسال الطلب...');
 
   try {
     const res = await fetch(base, {
@@ -164,22 +194,26 @@ async function doDownload() {
     });
 
     const data = await res.json();
+    let dlUrl = null;
 
     if (data.url) {
-      hideAll();
-      document.getElementById('resultMeta').textContent = 'الصيغة: ' + (fmt === 'audio' ? 'MP3' : 'MP4 ' + qual + 'p');
-      document.getElementById('resultLink').href = data.url;
-      document.getElementById('resultBox').style.display = 'block';
+      dlUrl = data.url;
     } else if (data.status === 'picker' && data.picker) {
-      hideAll();
-      document.getElementById('resultMeta').textContent = 'تم إيجاد ' + data.picker.length + ' ملفات';
-      document.getElementById('resultLink').href = data.picker[0].url;
-      document.getElementById('resultBox').style.display = 'block';
+      dlUrl = data.picker[0].url;
     } else if (data.error) {
       show('err', 'خطأ: ' + (data.error.code || JSON.stringify(data.error)));
+      return;
     } else {
       show('err', 'استجابة غير متوقعة.');
+      return;
     }
+
+    hideAll();
+    document.getElementById('dlDirect').href = dlUrl;
+    document.getElementById('dlIDM').href = dlUrl;
+    document.getElementById('dlLinkText').value = dlUrl;
+    document.getElementById('resultBox').style.display = 'block';
+
   } catch(e) {
     if (e.name === 'TimeoutError') show('err', 'انتهت مهلة الاتصال.');
     else show('err', 'خطأ: ' + e.message);
